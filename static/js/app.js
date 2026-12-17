@@ -78,7 +78,18 @@
     var form = modal.querySelector("form");
     var previewUrl = modal.getAttribute("data-preview-url") || "";
     var countEl = modal.querySelector("[data-export-count]");
+    var namesRow = form.querySelector("[data-export-names-row]");
+    var namesInput = namesRow ? namesRow.querySelector("input") : null;
     var timer = null;
+
+    function syncNamesOption() {
+      if (!namesRow || !namesInput) return;
+      var selected = form.querySelector("input[name='format']:checked");
+      var supportsNames =
+        !!selected && selected.getAttribute("data-supports-names") === "true";
+      namesInput.disabled = !supportsNames;
+      namesRow.classList.toggle("check-row--disabled", !supportsNames);
+    }
 
     function refreshCount() {
       if (!previewUrl || !countEl) return;
@@ -109,6 +120,7 @@
       button.addEventListener("click", function () {
         if (typeof modal.showModal === "function") {
           modal.showModal();
+          syncNamesOption();
           refreshCount();
         } else {
           window.location.href = form.action + "?" + new URLSearchParams(new FormData(form));
@@ -126,7 +138,10 @@
       if (event.target === modal) modal.close();
     });
 
-    form.addEventListener("change", queueRefresh);
+    form.addEventListener("change", function () {
+      syncNamesOption();
+      queueRefresh();
+    });
     form.addEventListener("submit", function () {
       modal.close();
     });

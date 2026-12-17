@@ -163,7 +163,7 @@ class EntryFormTests(TestCase):
         self.assertFalse(form.is_valid())
         self.assertIn("customer_phone", form.errors)
 
-    def test_parts_clears_customer_fields(self):
+    def test_parts_keeps_customer_fields(self):
         form = EntryForm(
             data=self.base_data(
                 kind=Entry.Kind.PARTS,
@@ -172,8 +172,8 @@ class EntryFormTests(TestCase):
             )
         )
         self.assertTrue(form.is_valid(), form.errors)
-        self.assertEqual(form.cleaned_data["customer_name"], "")
-        self.assertEqual(form.cleaned_data["customer_phone"], "")
+        self.assertEqual(form.cleaned_data["customer_name"], "رضایی")
+        self.assertEqual(form.cleaned_data["customer_phone"], "09123456789")
 
 
 class EntryViewTests(TestCase):
@@ -580,6 +580,45 @@ class ExporterTests(TestCase):
         payload = get_exporter("txt").render(self.sample_contacts()).decode("utf-8")
         self.assertEqual(payload, "09123456789\n09121112233\n")
 
+    def test_txt_ignores_names_option(self):
+        exporter = get_exporter("txt")
+        self.assertEqual(
+            exporter.render(self.sample_contacts(), include_names=False),
+            exporter.render(self.sample_contacts(), include_names=True),
+        )
+
+    def test_csv_without_names_has_single_column(self):
+        text = (
+            get_exporter("csv")
+            .render(self.sample_contacts(), include_names=False)
+            .decode("utf-8-sig")
+        )
+        self.assertEqual(text, "phone\r\n09123456789\r\n09121112233\r\n")
+
+    def test_json_without_names_only_phone_keys(self):
+        data = json.loads(
+            get_exporter("json").render(self.sample_contacts(), include_names=False)
+        )
+        self.assertEqual(data, [{"phone": "09123456789"}, {"phone": "09121112233"}])
+
+    def test_vcf_without_names_falls_back_to_phone_as_fn(self):
+        text = (
+            get_exporter("vcf")
+            .render(self.sample_contacts(), include_names=False)
+            .decode("utf-8")
+        )
+        self.assertIn("FN:09123456789", text)
+        self.assertIn("FN:09121112233", text)
+        self.assertNotIn(UNKNOWN_NAME, text)
+
+    def test_format_capabilities_are_exposed(self):
+        capabilities = {
+            item["key"]: item["supports_names"] for item in available_formats()
+        }
+        self.assertFalse(capabilities["txt"])
+        self.assertTrue(capabilities["csv"])
+        self.assertTrue(capabilities["vcf"])
+
     def test_csv_has_bom_header_and_unknown_name(self):
         payload = get_exporter("csv").render(self.sample_contacts())
         self.assertTrue(payload.startswith(b"\xef\xbb\xbf"))
@@ -630,6 +669,15 @@ class PhoneExportFormTests(TestCase):
         form = PhoneExportForm(data=self.base_data(include_duplicates="on"))
         self.assertTrue(form.is_valid(), form.errors)
         self.assertTrue(form.cleaned_data["include_duplicates"])
+
+    def test_names_excluded_only_when_requested(self):
+        form = PhoneExportForm(data=self.base_data())
+        self.assertTrue(form.is_valid(), form.errors)
+        self.assertFalse(form.cleaned_data["exclude_names"])
+
+        form = PhoneExportForm(data=self.base_data(exclude_names="on"))
+        self.assertTrue(form.is_valid(), form.errors)
+        self.assertTrue(form.cleaned_data["exclude_names"])
 
     def test_valid_form_fills_current_month(self):
         form = PhoneExportForm(data=self.base_data())
@@ -690,6 +738,19 @@ class PhoneExportViewTests(TestCase):
         self.assertIn(
             'filename="kerasteh-phones-all.csv"', response["Content-Disposition"]
         )
+
+    def test_csv_export_without_names(self):
+        make_entry(owner=self.user, customer_name="رضایی", customer_phone="09123456789")
+        make_entry(owner=self.user, customer_phone="09121112233")
+        response = self.client.get(
+            reverse("ledger:phone_export"),
+            {"scope": "all", "format": "csv", "exclude_names": "on"},
+        )
+        text = response.content.decode("utf-8-sig")
+        self.assertIn("09123456789", text)
+        self.assertIn("09121112233", text)
+        self.assertNotIn("رضایی", text)
+        self.assertNotIn(UNKNOWN_NAME, text)
 
     def test_preview_returns_deduped_count(self):
         make_entry(owner=self.user, customer_phone="09123456789")

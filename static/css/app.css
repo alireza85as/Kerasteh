@@ -949,6 +949,18 @@ body {
   width: 18px;
 }
 
+.check-row input:disabled {
+  accent-color: var(--color-border);
+}
+
+.check-row--disabled {
+  color: var(--color-text-muted);
+}
+
+.check-row--disabled input {
+  cursor: not-allowed;
+}
+
 .modal__count {
   color: var(--color-primary-strong);
   font-size: 13.5px;

@@ -29,12 +29,18 @@
         {% for item in export_formats %}
           <label class="kind-tab">
             <input type="radio" name="format" value="{{ item.key }}"
+                   data-supports-names="{{ item.supports_names|yesno:'true,false' }}"
                    {% if item.key == 'txt' %}checked{% endif %}>
             <span>{{ item.label }}</span>
           </label>
         {% endfor %}
       </div>
     </fieldset>
+
+    <label class="check-row" data-export-names-row>
+      <input type="checkbox" name="exclude_names" value="on">
+      <span>حذف نام‌ها از خروجی</span>
+    </label>
 
     <label class="check-row">
       <input type="checkbox" name="include_duplicates" value="on">

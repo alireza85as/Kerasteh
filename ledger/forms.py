@@ -158,8 +158,6 @@ class EntryForm(forms.ModelForm):
             self.add_error("date_jalali", "تاریخ نمی‌تواند در آینده باشد.")
         if cleaned.get("kind") == Entry.Kind.PARTS:
             cleaned["appliance"] = ""
-            cleaned["customer_name"] = ""
-            cleaned["customer_phone"] = ""
         return cleaned
 
     def save(self, commit=True):
@@ -184,6 +182,7 @@ class PhoneExportForm(forms.Form):
         choices=[(item["key"], item["label"]) for item in available_formats()]
     )
     include_duplicates = forms.BooleanField(required=False)
+    exclude_names = forms.BooleanField(required=False)
     month = forms.CharField(required=False, max_length=8)
 
     def clean_month(self):

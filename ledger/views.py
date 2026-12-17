@@ -271,7 +271,10 @@ def phone_export(request):
         dedupe=not form.cleaned_data["include_duplicates"],
     )
     exporter = get_exporter(form.cleaned_data["format"])
-    response = HttpResponse(exporter.render(contacts), content_type=exporter.content_type)
+    response = HttpResponse(
+        exporter.render(contacts, include_names=not form.cleaned_data["exclude_names"]),
+        content_type=exporter.content_type,
+    )
     response["Content-Disposition"] = (
         f'attachment; filename="{exporter.filename(form.scope_token())}"'
     )

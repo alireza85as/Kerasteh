@@ -90,10 +90,11 @@ class Exporter(ABC):
     label: str = ""
     content_type: str = "application/octet-stream"
     extension: str = "bin"
+    supports_names: bool = False
 
     @abstractmethod
-    def render(self, contacts: list[Contact]) -> bytes:
-        """Serialize *contacts* into file bytes."""
+    def render(self, contacts: list[Contact], *, include_names: bool = True) -> bytes:
+        """Serialize *contacts*; *include_names* controls name output."""
 
     def filename(self, scope_token: str) -> str:
         return f"kerasteh-phones-{scope_token}.{self.extension}"
@@ -115,9 +116,9 @@ def get_exporter(key: str) -> Exporter:
         raise ValueError(f"Unknown export format: {key!r}") from None
 
 
-def available_formats() -> list[dict[str, str]]:
+def available_formats() -> list[dict[str, object]]:
     return [
-        {"key": cls.key, "label": cls.label}
+        {"key": cls.key, "label": cls.label, "supports_names": cls.supports_names}
         for cls in _EXPORTERS.values()
     ]
 
@@ -127,11 +128,11 @@ class TxtExporter(Exporter):
     """One number per line — the paste-ready format for SMS panels."""
 
     key = "txt"
-    label = "متن (txt)"
+    label = "فقط شماره‌ها (txt)"
     content_type = "text/plain; charset=utf-8"
     extension = "txt"
 
-    def render(self, contacts: list[Contact]) -> bytes:
+    def render(self, contacts: list[Contact], *, include_names: bool = True) -> bytes:
         return "".join(f"{contact.phone}\n" for contact in contacts).encode("utf-8")
 
 
@@ -143,13 +144,17 @@ class CsvExporter(Exporter):
     label = "اکسل / csv"
     content_type = "text/csv; charset=utf-8"
     extension = "csv"
+    supports_names = True
 
-    def render(self, contacts: list[Contact]) -> bytes:
+    def render(self, contacts: list[Contact], *, include_names: bool = True) -> bytes:
         buffer = io.StringIO()
         writer = csv.writer(buffer, lineterminator="\r\n")
-        writer.writerow(["phone", "name"])
+        writer.writerow(["phone", "name"] if include_names else ["phone"])
         for contact in contacts:
-            writer.writerow([contact.phone, contact.display_name])
+            row = [contact.phone]
+            if include_names:
+                row.append(contact.display_name)
+            writer.writerow(row)
         return buffer.getvalue().encode("utf-8-sig")
 
 
@@ -159,12 +164,16 @@ class JsonExporter(Exporter):
     label = "جیسون (json)"
     content_type = "application/json; charset=utf-8"
     extension = "json"
+    supports_names = True
 
-    def render(self, contacts: list[Contact]) -> bytes:
-        payload = [
-            {"phone": contact.phone, "name": contact.display_name}
-            for contact in contacts
-        ]
+    def render(self, contacts: list[Contact], *, include_names: bool = True) -> bytes:
+        if include_names:
+            payload = [
+                {"phone": contact.phone, "name": contact.display_name}
+                for contact in contacts
+            ]
+        else:
+            payload = [{"phone": contact.phone} for contact in contacts]
         return json.dumps(payload, ensure_ascii=False, indent=2).encode("utf-8")
 
 
@@ -176,14 +185,16 @@ class VcfExporter(Exporter):
     label = "مخاطبین (vcf)"
     content_type = "text/vcard; charset=utf-8"
     extension = "vcf"
+    supports_names = True
 
-    def render(self, contacts: list[Contact]) -> bytes:
+    def render(self, contacts: list[Contact], *, include_names: bool = True) -> bytes:
         lines = []
         for contact in contacts:
+            display = contact.display_name if include_names else contact.phone
             lines += [
                 "BEGIN:VCARD",
                 "VERSION:3.0",
-                f"FN:{contact.display_name}",
+                f"FN:{display}",
                 f"TEL;TYPE=CELL:{contact.phone}",
                 "END:VCARD",
             ]
