@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% load fa %}
+
+{% block title %}تراکنش‌ها — کراسته{% endblock %}
+
+{% block content %}
+<section class="page-head">
+  <h1 class="page-head__title">تراکنش‌ها</h1>
+  <nav class="month-nav" aria-label="ناوبری ماه">
+    <a class="month-nav__btn" href="?month={{ prev_param }}{% if kind %}&kind={{ kind }}{% endif %}{% if query %}&q={{ query|urlencode }}{% endif %}" aria-label="ماه قبل">‹</a>
+    <span class="month-nav__label">{{ month_label }}</span>
+    <a class="month-nav__btn {% if next_disabled %}month-nav__btn--disabled{% endif %}"
+       href="?month={{ next_param }}{% if kind %}&kind={{ kind }}{% endif %}{% if query %}&q={{ query|urlencode }}{% endif %}"
+       aria-label="ماه بعد">›</a>
+  </nav>
+</section>
+
+<form method="get" class="filters">
+  <input type="hidden" name="month" value="{{ month_param }}">
+  <input type="search" name="q" value="{{ query }}" class="field__input filters__search"
+         placeholder="جستجو در عنوان یا یادداشت…">
+  <div class="filters__kinds">
+    <a class="filter-chip {% if not kind %}filter-chip--active{% endif %}"
+       href="?month={{ month_param }}{% if query %}&q={{ query|urlencode }}{% endif %}">همه</a>
+    <a class="filter-chip {% if kind == 'repair' %}filter-chip--active{% endif %}"
+       href="?month={{ month_param }}&kind=repair{% if query %}&q={{ query|urlencode }}{% endif %}">تعمیر</a>
+    <a class="filter-chip {% if kind == 'supplies' %}filter-chip--active{% endif %}"
+       href="?month={{ month_param }}&kind=supplies{% if query %}&q={{ query|urlencode }}{% endif %}">قطعه</a>
+  </div>
+</form>
+
+{% for day in days %}
+  <section class="day-group">
+    <header class="day-group__head">
+      <span class="day-group__name">{{ day.label }}</span>
+      <span class="day-group__total">{{ day.total|toman }} تومان</span>
+    </header>
+    {% for entry in day.entries %}
+      <a class="entry-row" href="{% url 'ledger:entry_update' entry.pk %}">
+        <span class="entry-row__main">
+          <span class="entry-row__title">
+            {{ entry.title }}
+            {% if entry.appliance %}<span class="chip chip--tiny">{{ entry.get_appliance_display }}</span>{% endif %}
+          </span>
+          {% if entry.customer_label or entry.note %}
+            <span class="entry-row__note">{% if entry.customer_label %}{{ entry.customer_label }}{% if entry.note %} · {% endif %}{% endif %}{{ entry.note }}</span>
+          {% endif %}
+        </span>
+        <span class="entry-row__amount">{{ entry.amount|toman }}</span>
+      </a>
+    {% endfor %}
+  </section>
+{% empty %}
+  <section class="card card--empty">
+    <h2 class="card__title">چیزی پیدا نشد</h2>
+    <p class="card__text">در این ماه تراکنشی با این شرایط ثبت نشده است.</p>
+  </section>
+{% endfor %}
+
+{% if days %}
+  <footer class="card month-summary">
+    <span class="month-summary__label">مجموع {{ month_label }}</span>
+    <span class="month-summary__value">{{ total|toman }} تومان</span>
+    <span class="month-summary__count">{{ count|fa }} مورد</span>
+  </footer>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% load fa %}
+
+{% block title %}گزارش {{ label }} — کراسته{% endblock %}
+
+{% block content %}
+<section class="page-head">
+  <h1 class="page-head__title">گزارش ماهانه</h1>
+  <nav class="month-nav" aria-label="ناوبری ماه">
+    <a class="month-nav__btn" href="?month={{ prev_param }}" aria-label="ماه قبل">‹</a>
+    <span class="month-nav__label">{{ label }}</span>
+    <a class="month-nav__btn {% if next_disabled %}month-nav__btn--disabled{% endif %}"
+       href="?month={{ next_param }}" aria-label="ماه بعد">›</a>
+  </nav>
+</section>
+
+<section class="card report-hero">
+  <p class="report-hero__total">{% if count %}{{ total|toman }}{% else %}—{% endif %} <span class="report-hero__unit">تومان</span></p>
+  <p class="report-hero__meta">
+    {% if count %}
+      درآمد {{ label }} · {{ count|fa }} تراکنش در {{ active_day_count|fa }} روز فعال
+      {% if avg_active %} · میانگین هر روز فعال {{ avg_active|toman }} تومان{% endif %}
+    {% else %}
+      در این ماه تراکنشی ثبت نشده است.
+    {% endif %}
+  </p>
+  <p class="report-hero__delta report-hero__delta--{{ delta_direction }}">{{ delta_text }}</p>
+</section>
+
+{% if count %}
+  <section class="card">
+    <h2 class="card__title">روند روزانه</h2>
+    {{ chart }}
+    {% if busiest %}
+      <p class="card__text">بیشترین درآمد روزانه: {{ busiest.label }} — {{ busiest.total|toman }} تومان</p>
+    {% endif %}
+  </section>
+
+  <section class="card">
+    <h2 class="card__title">تفکیک نوع</h2>
+    <div class="breakdown">
+      <div class="breakdown__row">
+        <span class="breakdown__name">تعمیر</span>
+        <span class="breakdown__bar">
+          <span class="breakdown__fill breakdown__fill--repair" style="width: {{ repair_pct }}%"></span>
+        </span>
+        <span class="breakdown__value">
+          {{ repair_total|toman }} تومان <small>({{ repair_count|fa }} مورد)</small>
+        </span>
+      </div>
+      <div class="breakdown__row">
+        <span class="breakdown__name">قطعه</span>
+        <span class="breakdown__bar">
+          <span class="breakdown__fill breakdown__fill--parts" style="width: {% widthratio parts_total total 100 %}%"></span>
+        </span>
+        <span class="breakdown__value">
+          {{ parts_total|toman }} تومان <small>({{ parts_count|fa }} مورد)</small>
+        </span>
+      </div>
+    </div>
+  </section>
+
+  {% if top_appliances %}
+    <section class="card">
+      <h2 class="card__title">بیشترین دستگاه‌های تعمیری</h2>
+      {% for item in top_appliances %}
+        <div class="rank-row">
+          <span class="rank-row__name">{{ item.label }}</span>
+          <span class="rank-row__meta">{{ item.count|fa }} مورد · {{ item.total|toman }} تومان</span>
+        </div>
+      {% endfor %}
+    </section>
+  {% endif %}
+
+  {% if top_titles %}
+    <section class="card">
+      <h2 class="card__title">پرتکرارترین کارها</h2>
+      {% for item in top_titles %}
+        <div class="rank-row">
+          <span class="rank-row__name">{{ item.label }}</span>
+          <span class="rank-row__meta">{{ item.count|fa }} مورد · {{ item.total|toman }} تومان</span>
+        </div>
+      {% endfor %}
+    </section>
+  {% endif %}
+{% endif %}
+{% endblock %}

@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% load fa %}
+
+{% block title %}داشبورد — کراسته{% endblock %}
+
+{% block content %}
+<section class="page-head">
+  <h1 class="page-head__title">داشبورد</h1>
+  <span class="chip">{{ today }}</span>
+</section>
+
+<div class="stat-grid">
+  <section class="card stat-card">
+    <h2 class="stat-card__label">امروز</h2>
+    <p class="stat-card__value">{% if today_count %}{{ today_total|toman }}{% else %}—{% endif %}</p>
+    <p class="stat-card__meta">
+      {% if today_count %}{{ today_count|fa }} تراکنش{% else %}هنوز تراکنشی ثبت نشده{% endif %}
+    </p>
+  </section>
+  <section class="card stat-card">
+    <h2 class="stat-card__label">{{ month_label }}</h2>
+    <p class="stat-card__value">{% if month_count %}{{ month_total|toman }}{% else %}—{% endif %}</p>
+    <p class="stat-card__meta">
+      {% if month_count %}<a href="{% url 'ledger:entry_list' %}">{{ month_count|fa }} تراکنش در این ماه</a>{% else %}<a href="{% url 'ledger:entry_list' %}">همه تراکنش‌ها</a>{% endif %}
+    </p>
+  </section>
+</div>
+
+{% if month_count %}
+  <section class="card">
+    <div class="card__head-row">
+      <h2 class="card__title">روند {{ month_label }}</h2>
+      <a class="card__link" href="{% url 'ledger:month_report' %}?month={{ month_param }}">گزارش کامل</a>
+    </div>
+    {{ chart }}
+  </section>
+{% endif %}
+
+<section class="card">
+  <h2 class="card__title">آخرین تراکنش‌ها</h2>
+  {% for entry in recent %}
+    <a class="entry-row" href="{% url 'ledger:entry_update' entry.pk %}">
+        <span class="entry-row__main">
+          <span class="entry-row__title">
+            {{ entry.title }}
+            {% if entry.appliance %}<span class="chip chip--tiny">{{ entry.get_appliance_display }}</span>{% endif %}
+          </span>
+          <span class="entry-row__note">{{ entry.kind_label }} · {{ entry.jdate_label }}{% if entry.customer_label %} · {{ entry.customer_label }}{% endif %}</span>
+        </span>
+      <span class="entry-row__amount">{{ entry.amount|toman }}</span>
+    </a>
+  {% empty %}
+    <p class="card__text">هنوز تراکنشی ثبت نشده است؛ اولین مورد را با دکمه‌ی پایین صفحه ثبت کنید.</p>
+  {% endfor %}
+  {% if recent %}
+    <a class="all-entries-link" href="{% url 'ledger:entry_list' %}">مشاهده‌ی همه‌ی تراکنش‌ها</a>
+  {% endif %}
+</section>
+{% endblock %}

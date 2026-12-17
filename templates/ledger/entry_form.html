@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+
+{% block title %}{% if is_edit %}ویرایش تراکنش{% else %}ثبت تراکنش{% endif %} — کراسته{% endblock %}
+
+{% block fab %}{% endblock %}
+
+{% block content %}
+<section class="page-head">
+  <h1 class="page-head__title">{% if is_edit %}ویرایش تراکنش{% else %}ثبت تراکنش جدید{% endif %}</h1>
+  <a class="btn btn--ghost btn--small" href="{{ back_url }}">انصراف</a>
+</section>
+
+<form method="post" class="card form" novalidate data-entry-form>
+  {% csrf_token %}
+  <datalist id="title-suggestions">
+    {% for title in title_suggestions %}<option value="{{ title }}"></option>{% endfor %}
+  </datalist>
+
+  <div class="kind-tabs">
+    {% for radio in form.kind %}
+      <label class="kind-tab">
+        <input type="radio" name="{{ form.kind.html_name }}" value="{{ radio.data.value }}"
+               {% if radio.data.selected %}checked{% endif %} data-kind-radio>
+        <span>{{ radio.choice_label }}</span>
+      </label>
+    {% endfor %}
+  </div>
+  {% for error in form.kind.errors %}<p class="field__error">{{ error }}</p>{% endfor %}
+
+  <div class="field">
+    <label class="field__label" for="{{ form.title.id_for_label }}">{{ form.title.label }}</label>
+    {{ form.title }}
+    {% for error in form.title.errors %}<p class="field__error">{{ error }}</p>{% endfor %}
+  </div>
+
+  <div class="field">
+    <label class="field__label" for="{{ form.amount.id_for_label }}">{{ form.amount.label }}</label>
+    {{ form.amount }}
+    <p class="amount-preview" data-amount-preview hidden></p>
+    {% for error in form.amount.errors %}<p class="field__error">{{ error }}</p>{% endfor %}
+  </div>
+
+  <div class="field" data-repair-only>
+    <label class="field__label" for="{{ form.appliance.id_for_label }}">{{ form.appliance.label }}</label>
+    {{ form.appliance }}
+    {% for error in form.appliance.errors %}<p class="field__error">{{ error }}</p>{% endfor %}
+  </div>
+
+  <div class="field-row" data-repair-only>
+    <div class="field">
+      <label class="field__label" for="{{ form.customer_name.id_for_label }}">{{ form.customer_name.label }}</label>
+      {{ form.customer_name }}
+      {% for error in form.customer_name.errors %}<p class="field__error">{{ error }}</p>{% endfor %}
+    </div>
+    <div class="field">
+      <label class="field__label" for="{{ form.customer_phone.id_for_label }}">{{ form.customer_phone.label }}</label>
+      {{ form.customer_phone }}
+      {% for error in form.customer_phone.errors %}<p class="field__error">{{ error }}</p>{% endfor %}
+    </div>
+  </div>
+
+  <div class="field">
+    <label class="field__label" for="{{ form.date_jalali.id_for_label }}">{{ form.date_jalali.label }}</label>
+    <div class="date-quick">
+      <button type="button" class="btn btn--ghost btn--small" data-date-quick="">امروز</button>
+      <button type="button" class="btn btn--ghost btn--small" data-date-quick="{{ yesterday_jalali }}">دیروز</button>
+    </div>
+    {{ form.date_jalali }}
+    <p class="field__hint">{{ form.date_jalali.help_text }}</p>
+    {% for error in form.date_jalali.errors %}<p class="field__error">{{ error }}</p>{% endfor %}
+  </div>
+
+  <div class="field">
+    <label class="field__label" for="{{ form.note.id_for_label }}">{{ form.note.label }}</label>
+    {{ form.note }}
+    {% for error in form.note.errors %}<p class="field__error">{{ error }}</p>{% endfor %}
+  </div>
+
+  <div class="form-actions">
+    {% if is_edit %}
+      <button type="submit" class="btn btn--primary btn--block">ذخیره</button>
+    {% else %}
+      <button type="submit" class="btn btn--primary btn--block">ثبت</button>
+      <button type="submit" name="save_and_new" value="1" class="btn btn--ghost btn--block">ثبت و مورد جدید</button>
+    {% endif %}
+  </div>
+</form>
+
+{% if is_edit %}
+  <form method="post" action="{% url 'ledger:entry_delete' form.instance.pk %}" class="delete-form"
+        onsubmit="return confirm('این تراکنش حذف شود؟');">
+    {% csrf_token %}
+    <button type="submit" class="btn btn--danger btn--block">حذف تراکنش</button>
+  </form>
+{% endif %}
+{% endblock %}
