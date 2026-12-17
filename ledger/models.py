@@ -1,8 +1,7 @@
 from django.conf import settings
-from django.core.validators import MinValueValidator
+from django.core.validators import MinValueValidator, RegexValidator
 from django.db import models
 from django.utils import timezone
-from django.core.validators import RegexValidator
 
 from ledger.jalali import fa_digits, jformat, to_jalali
 

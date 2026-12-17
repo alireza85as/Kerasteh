@@ -1,3 +1,4 @@
+import json
 from datetime import date, timedelta
 
 from django.contrib.auth.models import User
@@ -5,7 +6,17 @@ from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
-from ledger.forms import EntryForm
+from ledger.exports import (
+    UNKNOWN_NAME,
+    Contact,
+    Exporter,
+    available_formats,
+    collect_contacts,
+    get_exporter,
+    normalize_phone,
+    register_exporter,
+)
+from ledger.forms import EntryForm, PhoneExportForm
 from ledger.jalali import (
     fa_digits,
     jalali_month_range,
@@ -488,3 +499,216 @@ class MultiUserIsolationTests(TestCase):
         response = self.client.get(reverse("ledger:entry_create"))
         self.assertContains(response, "کار آلیس")
         self.assertNotContains(response, "کار باب")
+
+
+class PhoneNormalizationTests(TestCase):
+    def test_normalize_phone_variants(self):
+        cases = {
+            "09123456789": "09123456789",
+            "۰۹۱۲۳۴۵۶۷۸۹": "09123456789",
+            "0912 345 6789": "09123456789",
+            "0912-345-6789": "09123456789",
+            "+989123456789": "09123456789",
+            "989123456789": "09123456789",
+            "9123456789": "09123456789",
+            "00989123456789": "09123456789",
+            "02112345678": "",
+            "0912345": "",
+            "": "",
+            "abc": "",
+        }
+        for raw, expected in cases.items():
+            with self.subTest(raw=raw):
+                self.assertEqual(normalize_phone(raw), expected)
+
+
+class CollectContactsTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username="shop", password="test-pass-123")
+
+    def test_collects_only_own_entries_with_phone(self):
+        make_entry(owner=self.user, customer_name="رضایی", customer_phone="09123456789")
+        make_entry(owner=self.user, title="بدون شماره")
+        other = User.objects.create_user(username="other", password="other-pass-123")
+        make_entry(owner=other, customer_name="دیگری", customer_phone="09121112233")
+
+        contacts = collect_contacts(self.user)
+        self.assertEqual([contact.phone for contact in contacts], ["09123456789"])
+
+    def test_empty_name_becomes_unknown(self):
+        make_entry(owner=self.user, customer_phone="09123456789")
+        contact = collect_contacts(self.user)[0]
+        self.assertEqual(contact.name, "")
+        self.assertEqual(contact.display_name, UNKNOWN_NAME)
+
+    def test_dedupe_keeps_latest_non_empty_name(self):
+        make_entry(owner=self.user, customer_phone="09123456789", title="بدون نام")
+        make_entry(owner=self.user, customer_phone="09123456789", customer_name="قدیمی")
+        make_entry(owner=self.user, customer_phone="09123456789", customer_name="جدید")
+
+        contacts = collect_contacts(self.user, dedupe=True)
+        self.assertEqual(len(contacts), 1)
+        self.assertEqual(contacts[0].name, "جدید")
+
+    def test_dedupe_off_keeps_every_entry(self):
+        make_entry(owner=self.user, customer_phone="09123456789")
+        make_entry(owner=self.user, customer_phone="09123456789")
+        self.assertEqual(len(collect_contacts(self.user, dedupe=False)), 2)
+
+    def test_non_mobile_numbers_are_skipped_or_normalized(self):
+        make_entry(owner=self.user, customer_phone="02112345678")
+        make_entry(owner=self.user, customer_phone="+989123456789")
+        contacts = collect_contacts(self.user)
+        self.assertEqual([contact.phone for contact in contacts], ["09123456789"])
+
+    def test_date_range_filter(self):
+        make_entry(owner=self.user, customer_phone="09120000001", date=date(2026, 11, 23))
+        make_entry(owner=self.user, customer_phone="09120000002", date=date(2026, 12, 15))
+
+        contacts = collect_contacts(self.user, date_range=(date(2026, 12, 1), date(2026, 12, 31)))
+        self.assertEqual([contact.phone for contact in contacts], ["09120000002"])
+
+
+class ExporterTests(TestCase):
+    def sample_contacts(self):
+        return [
+            Contact("09123456789", "رضایی"),
+            Contact("09121112233", ""),
+        ]
+
+    def test_txt_one_number_per_line(self):
+        payload = get_exporter("txt").render(self.sample_contacts()).decode("utf-8")
+        self.assertEqual(payload, "09123456789\n09121112233\n")
+
+    def test_csv_has_bom_header_and_unknown_name(self):
+        payload = get_exporter("csv").render(self.sample_contacts())
+        self.assertTrue(payload.startswith(b"\xef\xbb\xbf"))
+        text = payload.decode("utf-8-sig")
+        self.assertIn("phone,name", text)
+        self.assertIn("09123456789,رضایی", text)
+        self.assertIn(f"09121112233,{UNKNOWN_NAME}", text)
+
+    def test_json_structure(self):
+        data = json.loads(get_exporter("json").render(self.sample_contacts()))
+        self.assertEqual(data[0], {"phone": "09123456789", "name": "رضایی"})
+        self.assertEqual(data[1]["name"], UNKNOWN_NAME)
+
+    def test_vcf_contains_tel_and_fn(self):
+        text = get_exporter("vcf").render(self.sample_contacts()).decode("utf-8")
+        self.assertIn("BEGIN:VCARD", text)
+        self.assertIn("TEL;TYPE=CELL:09123456789", text)
+        self.assertIn(f"FN:{UNKNOWN_NAME}", text)
+
+    def test_registry_lookup_and_unknown_format_error(self):
+        self.assertEqual(get_exporter("txt").key, "txt")
+        with self.assertRaises(ValueError):
+            get_exporter("pdf")
+
+    def test_new_format_registers_without_modifying_existing_code(self):
+        @register_exporter
+        class DummyExporter(Exporter):
+            key = "dummy-test"
+            label = "آزمایشی"
+
+            def render(self, contacts):
+                return b""
+
+        self.assertIn("dummy-test", [item["key"] for item in available_formats()])
+
+
+class PhoneExportFormTests(TestCase):
+    def base_data(self, **overrides):
+        data = {"scope": "month", "format": "txt", "month": ""}
+        data.update(overrides)
+        return data
+
+    def test_duplicates_included_only_when_requested(self):
+        form = PhoneExportForm(data=self.base_data())
+        self.assertTrue(form.is_valid(), form.errors)
+        self.assertFalse(form.cleaned_data["include_duplicates"])
+
+        form = PhoneExportForm(data=self.base_data(include_duplicates="on"))
+        self.assertTrue(form.is_valid(), form.errors)
+        self.assertTrue(form.cleaned_data["include_duplicates"])
+
+    def test_valid_form_fills_current_month(self):
+        form = PhoneExportForm(data=self.base_data())
+        self.assertTrue(form.is_valid(), form.errors)
+        today_j = to_jalali(timezone.localdate())
+        self.assertEqual(
+            form.cleaned_data["month"], f"{today_j.year}-{today_j.month:02d}"
+        )
+
+    def test_month_with_persian_digits_accepted(self):
+        form = PhoneExportForm(data=self.base_data(month="۱۴۰۵-۰۹"))
+        self.assertTrue(form.is_valid(), form.errors)
+        self.assertEqual(form.date_range(), jalali_month_range(1405, 9))
+        self.assertEqual(form.scope_token(), "1405-09")
+
+    def test_invalid_month_rejected(self):
+        form = PhoneExportForm(data=self.base_data(month="1405-13"))
+        self.assertFalse(form.is_valid())
+        self.assertIn("month", form.errors)
+
+    def test_invalid_format_rejected(self):
+        form = PhoneExportForm(data=self.base_data(format="pdf"))
+        self.assertFalse(form.is_valid())
+        self.assertIn("format", form.errors)
+
+    def test_all_time_scope_has_no_date_range(self):
+        form = PhoneExportForm(data=self.base_data(scope="all"))
+        self.assertTrue(form.is_valid(), form.errors)
+        self.assertIsNone(form.date_range())
+        self.assertEqual(form.scope_token(), "all")
+
+
+class PhoneExportViewTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username="shop", password="test-pass-123")
+        self.client.force_login(self.user)
+
+    def test_requires_login(self):
+        self.client.logout()
+        response = self.client.get(reverse("ledger:phone_export"), {"format": "txt"})
+        self.assertEqual(response.status_code, 302)
+
+    def test_txt_download(self):
+        make_entry(owner=self.user, customer_name="رضایی", customer_phone="09123456789")
+        response = self.client.get(
+            reverse("ledger:phone_export"), {"scope": "month", "format": "txt"}
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Content-Type"], "text/plain; charset=utf-8")
+        self.assertIn("attachment", response["Content-Disposition"])
+        self.assertEqual(response.content.decode("utf-8"), "09123456789\n")
+
+    def test_all_time_csv_filename(self):
+        make_entry(owner=self.user, customer_phone="09123456789")
+        response = self.client.get(
+            reverse("ledger:phone_export"), {"scope": "all", "format": "csv"}
+        )
+        self.assertIn(
+            'filename="kerasteh-phones-all.csv"', response["Content-Disposition"]
+        )
+
+    def test_preview_returns_deduped_count(self):
+        make_entry(owner=self.user, customer_phone="09123456789")
+        make_entry(owner=self.user, customer_phone="09123456789")
+        response = self.client.get(
+            reverse("ledger:phone_export_preview"), {"scope": "month", "format": "txt"}
+        )
+        self.assertEqual(response.json(), {"count": 1})
+
+    def test_invalid_params_redirect_with_message(self):
+        response = self.client.get(
+            reverse("ledger:phone_export"), {"scope": "month", "format": "pdf"}
+        )
+        self.assertRedirects(response, reverse("ledger:entry_list"))
+
+    def test_owner_isolation(self):
+        other = User.objects.create_user(username="other", password="other-pass-123")
+        make_entry(owner=other, customer_phone="09120000009")
+        response = self.client.get(
+            reverse("ledger:phone_export_preview"), {"scope": "all", "format": "txt"}
+        )
+        self.assertEqual(response.json(), {"count": 0})

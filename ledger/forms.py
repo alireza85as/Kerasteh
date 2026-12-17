@@ -1,13 +1,23 @@
+import re
+
 from django import forms
 from django.utils import timezone
 
-from ledger.jalali import jformat_numeric, parse_jalali_date, to_en_digits, to_jalali
+from ledger.exports import available_formats
+from ledger.jalali import (
+    jalali_month_range,
+    jformat_numeric,
+    parse_jalali_date,
+    to_en_digits,
+    to_jalali,
+)
 from ledger.models import Entry
 
 # Latin comma, Arabic thousands separator (٬) and Arabic comma (،) are all
 # accepted when typing amounts.
 AMOUNT_SEPARATORS = (",", "٬", "،")
 MAX_AMOUNT = 999_999_999_999
+MONTH_PARAM_RE = re.compile(r"^(\d{3,4})-(\d{1,2})$")
 
 
 class EntryForm(forms.ModelForm):
@@ -157,3 +167,49 @@ class EntryForm(forms.ModelForm):
         if self.user is not None:
             self.instance.owner = self.user
         return super().save(commit)
+
+
+class PhoneExportForm(forms.Form):
+    """Filters and output options for the phone-number export dialog."""
+
+    SCOPE_MONTH = "month"
+    SCOPE_ALL = "all"
+    SCOPE_CHOICES = [
+        (SCOPE_MONTH, "ماه جاری"),
+        (SCOPE_ALL, "همه زمان‌ها"),
+    ]
+
+    scope = forms.ChoiceField(choices=SCOPE_CHOICES, initial=SCOPE_MONTH)
+    format = forms.ChoiceField(
+        choices=[(item["key"], item["label"]) for item in available_formats()]
+    )
+    include_duplicates = forms.BooleanField(required=False)
+    month = forms.CharField(required=False, max_length=8)
+
+    def clean_month(self):
+        raw = to_en_digits((self.cleaned_data.get("month") or "").strip())
+        if not raw:
+            today_j = to_jalali(timezone.localdate())
+            return f"{today_j.year}-{today_j.month:02d}"
+        match = MONTH_PARAM_RE.match(raw)
+        if not match:
+            raise forms.ValidationError("ماه نامعتبر است.")
+        jyear, jmonth = int(match.group(1)), int(match.group(2))
+        try:
+            jalali_month_range(jyear, jmonth)
+        except ValueError:
+            raise forms.ValidationError("ماه نامعتبر است.") from None
+        return f"{jyear}-{jmonth:02d}"
+
+    def date_range(self):
+        """(start, end) for the selected scope; ``None`` means all-time."""
+        if self.cleaned_data.get("scope") != self.SCOPE_MONTH:
+            return None
+        jyear, jmonth = self.cleaned_data["month"].split("-")
+        return jalali_month_range(int(jyear), int(jmonth))
+
+    def scope_token(self):
+        """Filename-safe token describing the scope, e.g. ``1405-09``/``all``."""
+        if self.cleaned_data.get("scope") == self.SCOPE_MONTH:
+            return self.cleaned_data["month"]
+        return self.SCOPE_ALL

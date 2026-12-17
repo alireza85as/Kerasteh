@@ -6,12 +6,14 @@ from operator import attrgetter
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db.models import Q, Sum
+from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from ledger.forms import EntryForm
+from ledger.exports import available_formats, collect_contacts, get_exporter
+from ledger.forms import EntryForm, PhoneExportForm
 from ledger.jalali import (
     jalali_month_range,
     jformat,
@@ -226,6 +228,7 @@ def entry_list(request):
         **_month_nav(jyear, jmonth, today_j),
         "kind": kind,
         "query": query,
+        "export_formats": available_formats(),
     }
     return render(request, "ledger/entry_list.html", context)
 
@@ -245,3 +248,46 @@ def month_report(request):
         "delta_text": delta_text,
     }
     return render(request, "ledger/report.html", context)
+
+
+def _validated_export_form(request) -> PhoneExportForm | None:
+    form = PhoneExportForm(request.GET)
+    if not form.is_valid():
+        return None
+    return form
+
+
+@login_required
+def phone_export(request):
+    """Stream the phone-number file selected in the export dialog."""
+    form = _validated_export_form(request)
+    if form is None:
+        messages.error(request, "تنظیمات خروجی نامعتبر است.")
+        return redirect("ledger:entry_list")
+
+    contacts = collect_contacts(
+        request.user,
+        date_range=form.date_range(),
+        dedupe=not form.cleaned_data["include_duplicates"],
+    )
+    exporter = get_exporter(form.cleaned_data["format"])
+    response = HttpResponse(exporter.render(contacts), content_type=exporter.content_type)
+    response["Content-Disposition"] = (
+        f'attachment; filename="{exporter.filename(form.scope_token())}"'
+    )
+    return response
+
+
+@login_required
+def phone_export_preview(request):
+    """Live count of the numbers the current filters would export."""
+    form = _validated_export_form(request)
+    if form is None:
+        return JsonResponse({"count": None}, status=400)
+
+    contacts = collect_contacts(
+        request.user,
+        date_range=form.date_range(),
+        dedupe=not form.cleaned_data["include_duplicates"],
+    )
+    return JsonResponse({"count": len(contacts)})

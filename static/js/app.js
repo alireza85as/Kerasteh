@@ -71,8 +71,70 @@
     });
   }
 
+  function initPhoneExport() {
+    var modal = document.querySelector("[data-export-modal]");
+    if (!modal) return;
+
+    var form = modal.querySelector("form");
+    var previewUrl = modal.getAttribute("data-preview-url") || "";
+    var countEl = modal.querySelector("[data-export-count]");
+    var timer = null;
+
+    function refreshCount() {
+      if (!previewUrl || !countEl) return;
+      var params = new URLSearchParams(new FormData(form)).toString();
+      fetch(previewUrl + "?" + params, { headers: { "Accept": "application/json" } })
+        .then(function (response) {
+          return response.ok ? response.json() : null;
+        })
+        .then(function (data) {
+          if (!data || data.count == null) {
+            countEl.hidden = true;
+            return;
+          }
+          countEl.textContent = faDigits(data.count) + " شماره برای دانلود";
+          countEl.hidden = false;
+        })
+        .catch(function () {
+          countEl.hidden = true;
+        });
+    }
+
+    function queueRefresh() {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(refreshCount, 200);
+    }
+
+    document.querySelectorAll("[data-export-open]").forEach(function (button) {
+      button.addEventListener("click", function () {
+        if (typeof modal.showModal === "function") {
+          modal.showModal();
+          refreshCount();
+        } else {
+          window.location.href = form.action + "?" + new URLSearchParams(new FormData(form));
+        }
+      });
+    });
+
+    modal.querySelectorAll("[data-export-close]").forEach(function (button) {
+      button.addEventListener("click", function () {
+        modal.close();
+      });
+    });
+
+    modal.addEventListener("click", function (event) {
+      if (event.target === modal) modal.close();
+    });
+
+    form.addEventListener("change", queueRefresh);
+    form.addEventListener("submit", function () {
+      modal.close();
+    });
+  }
+
   function init() {
     initEntryForm();
+    initPhoneExport();
   }
 
   if (document.readyState === "loading") {

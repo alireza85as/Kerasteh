@@ -1,0 +1,48 @@
+<dialog class="modal" id="export-modal" data-export-modal
+        data-preview-url="{% url 'ledger:phone_export_preview' %}"
+        aria-labelledby="export-modal-title">
+  <form method="get" action="{% url 'ledger:phone_export' %}" class="modal__form">
+    <input type="hidden" name="month" value="{{ month_param }}">
+    <header class="modal__head">
+      <h2 class="modal__title" id="export-modal-title">خروجی شماره‌ها</h2>
+      <button type="button" class="modal__close" data-export-close aria-label="بستن">&times;</button>
+    </header>
+    <p class="modal__hint">شماره‌های موبایل مشتریان را برای ارسال پیام انبوه دانلود کنید.</p>
+
+    <fieldset class="modal__field">
+      <legend class="field__label">بازه</legend>
+      <div class="kind-tabs modal__tabs">
+        <label class="kind-tab">
+          <input type="radio" name="scope" value="month" checked>
+          <span>ماه جاری</span>
+        </label>
+        <label class="kind-tab">
+          <input type="radio" name="scope" value="all">
+          <span>همه زمان‌ها</span>
+        </label>
+      </div>
+    </fieldset>
+
+    <fieldset class="modal__field">
+      <legend class="field__label">قالب فایل</legend>
+      <div class="kind-tabs format-grid">
+        {% for item in export_formats %}
+          <label class="kind-tab">
+            <input type="radio" name="format" value="{{ item.key }}"
+                   {% if item.key == 'txt' %}checked{% endif %}>
+            <span>{{ item.label }}</span>
+          </label>
+        {% endfor %}
+      </div>
+    </fieldset>
+
+    <label class="check-row">
+      <input type="checkbox" name="include_duplicates" value="on">
+      <span>گنجاندن شماره‌های تکراری</span>
+    </label>
+
+    <p class="modal__count" data-export-count hidden></p>
+
+    <button type="submit" class="btn btn--primary btn--block">دانلود فایل</button>
+  </form>
+</dialog>

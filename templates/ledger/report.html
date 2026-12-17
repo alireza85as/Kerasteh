@@ -45,16 +45,16 @@
           <span class="breakdown__fill breakdown__fill--repair" style="width: {{ repair_pct }}%"></span>
         </span>
         <span class="breakdown__value">
-          {{ repair_total|toman }} تومان <small>({{ repair_count|fa }} مورد)</small>
+          {{ repair_total|toman }} تومان <small>({{ repair_count|fa }})</small>
         </span>
       </div>
       <div class="breakdown__row">
-        <span class="breakdown__name">قطعه</span>
+        <span class="breakdown__name">فروش</span>
         <span class="breakdown__bar">
           <span class="breakdown__fill breakdown__fill--parts" style="width: {% widthratio parts_total total 100 %}%"></span>
         </span>
         <span class="breakdown__value">
-          {{ parts_total|toman }} تومان <small>({{ parts_count|fa }} مورد)</small>
+          {{ parts_total|toman }} تومان <small>({{ parts_count|fa }})</small>
         </span>
       </div>
     </div>

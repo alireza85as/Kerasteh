@@ -26,6 +26,7 @@
        href="?month={{ month_param }}&kind=repair{% if query %}&q={{ query|urlencode }}{% endif %}">تعمیر</a>
     <a class="filter-chip {% if kind == 'supplies' %}filter-chip--active{% endif %}"
        href="?month={{ month_param }}&kind=supplies{% if query %}&q={{ query|urlencode }}{% endif %}">قطعه</a>
+    <button type="button" class="filter-chip filter-chip--action" data-export-open>خروجی شماره‌ها</button>
   </div>
 </form>
 
@@ -64,4 +65,6 @@
     <span class="month-summary__count">{{ count|fa }} مورد</span>
   </footer>
 {% endif %}
+
+{% include "ledger/export_modal.html" %}
 {% endblock %}
