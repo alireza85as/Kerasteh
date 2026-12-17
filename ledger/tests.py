@@ -760,6 +760,22 @@ class PhoneExportViewTests(TestCase):
         )
         self.assertEqual(response.json(), {"count": 1})
 
+    def test_preview_count_differs_between_month_and_all_scopes(self):
+        make_entry(owner=self.user, customer_phone="09123456789")
+        make_entry(
+            owner=self.user,
+            customer_phone="09121112233",
+            date=timezone.localdate() - timedelta(days=90),
+        )
+        response = self.client.get(
+            reverse("ledger:phone_export_preview"), {"scope": "month", "format": "txt"}
+        )
+        self.assertEqual(response.json(), {"count": 1})
+        response = self.client.get(
+            reverse("ledger:phone_export_preview"), {"scope": "all", "format": "txt"}
+        )
+        self.assertEqual(response.json(), {"count": 2})
+
     def test_invalid_params_redirect_with_message(self):
         response = self.client.get(
             reverse("ledger:phone_export"), {"scope": "month", "format": "pdf"}

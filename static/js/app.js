@@ -81,6 +81,13 @@
     var namesRow = form.querySelector("[data-export-names-row]");
     var namesInput = namesRow ? namesRow.querySelector("input") : null;
     var timer = null;
+    var requestSeq = 0;
+    var SCOPE_LABELS = { month: "ماه جاری", all: "همه زمان‌ها" };
+
+    function scopeLabel() {
+      var selected = form.querySelector("input[name='scope']:checked");
+      return (selected && SCOPE_LABELS[selected.value]) || "";
+    }
 
     function syncNamesOption() {
       if (!namesRow || !namesInput) return;
@@ -93,20 +100,26 @@
 
     function refreshCount() {
       if (!previewUrl || !countEl) return;
+      var seq = ++requestSeq;
       var params = new URLSearchParams(new FormData(form)).toString();
+      countEl.textContent = "در حال شمارش…";
+      countEl.hidden = false;
       fetch(previewUrl + "?" + params, { headers: { "Accept": "application/json" } })
         .then(function (response) {
           return response.ok ? response.json() : null;
         })
         .then(function (data) {
+          if (seq !== requestSeq) return;
           if (!data || data.count == null) {
             countEl.hidden = true;
             return;
           }
-          countEl.textContent = faDigits(data.count) + " شماره برای دانلود";
+          countEl.textContent =
+            faDigits(data.count) + " شماره برای دانلود — " + scopeLabel();
           countEl.hidden = false;
         })
         .catch(function () {
+          if (seq !== requestSeq) return;
           countEl.hidden = true;
         });
     }
